@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="202611292030">
+<meta name="build" content="202612021130">
 <script>(function(){try{var m=document.querySelector('meta[name=build]'),cur=m&&m.content,hid=0;if(!cur)return;function chk(){fetch(location.pathname+'?b='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){var x=/<meta name="build" content="([^"]+)"/.exec(t);if(x&&x[1]!==cur){var k='ic_reload_'+x[1];try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);}catch(e){}location.replace(location.pathname+'?v='+x[1]);}}).catch(function(){});}window.addEventListener('load',chk);document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();}else if(hid&&Date.now()-hid>1800000){hid=0;chk();}});}catch(e){}})();</script>
 <title>Speak with me</title>
 <meta name="theme-color" content="#0A6B5C">
@@ -574,7 +574,7 @@ var STEPS4=[['Revisão','revisao'],['Teste escrito','teste'],['Conversa final','
 var CAT={gramatica:'Gramática',vocabulario:'Vocabulário',estrutura:'Estrutura',escuta:'Escuta'};
 function stepInfo(i){var L=Math.floor(i/4),p=i%4;var s=(L===3?STEPS4:STEPS)[p];return {L:L,p:p,name:s[0],kind:s[1]};}
 
-var S={uid:null,db:null,base:null,docs:new Map(),loaded:false,status:'loading',view:{tab:'home',unit:null,step:null},reveal:false,exAns:null,pending:false,units:{},drafts:{},testRes:null,sample:null,sampleReady:false,chat:null,rv:null,rvSeen:[],confirmReset:null,lastSay:null,dit:null,fr:null,lis:null,vid:null,ex:null,vc:null,gx:null,ue:null,la:null,ask:null,pfk:null};
+var S={rvVer:{busy:false,err:false,n:0},uid:null,db:null,base:null,docs:new Map(),loaded:false,status:'loading',view:{tab:'home',unit:null,step:null},reveal:false,exAns:null,pending:false,units:{},drafts:{},testRes:null,sample:null,sampleReady:false,chat:null,rv:null,rvSeen:[],confirmReset:null,lastSay:null,dit:null,fr:null,lis:null,vid:null,ex:null,vc:null,gx:null,ue:null,la:null,ask:null,pfk:null};
 var app=document.getElementById('app'),toastEl=document.getElementById('toast'),toastT=null;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -603,9 +603,9 @@ function flash(m){toastEl.textContent=m;toastEl.hidden=false;clearTimeout(toastT
 function pid(n){return 'p'+pad(n);}
 function prog(n){return S.docs.get(pid(n))||{kind:'progress',n:n,done:[],test:null,final:null};}
 function settings(){return S.docs.get('settings')||{kind:'settings',unlockAll:false};}
-function unitErrs(n){return errors().filter(function(e){return e.unit===n&&!e.example&&e.category!=='escuta'&&(e.lesson==null||e.lesson<3)&&!rvBad(e);});}
+function unitErrs(n){return errors().filter(function(e){return e.unit===n&&!e.example&&e.category!=='escuta'&&(e.lesson==null||e.lesson<3)&&rvShow(e);});}
 function unitPending(n){return unitErrs(n).filter(function(e){return e.status==='active'&&(e.streak||0)<1;});}
-function reviewDone(p){return [3,7,11].every(function(k){return (p.done||[]).indexOf(k)>=0;})&&unitPending(p.n).length===0;}
+function reviewDone(p){return [3,7,11].every(function(k){return (p.done||[]).indexOf(k)>=0;})&&unitPending(p.n).length===0&&(S.rvVer.err||rvPendingVerify().filter(function(e){return e.unit===p.n;}).length===0);}
 function stepDone(p,i){
   if(i===12)return (p.done||[]).indexOf(12)>=0||reviewDone(p);
   if(i===13)return p.test!=null&&p.test>=80;
@@ -624,8 +624,8 @@ function levelPct(l){var a=LVSTART[l],t=0;for(var n=a;n<a+10;n++)t+=unitPct(n);r
 function levelClosed(l){var a=LVSTART[l],c=0;for(var n=a;n<a+10;n++)if(closed(n))c++;return c;}
 function currentUnit(){var n;for(n=1;n<=10;n++)if(!closed(n)&&unlocked(n))return n;if(levelClosed(0)===10&&!closed(21))return 21;for(n=11;n<=20;n++)if(!closed(n)&&unlocked(n))return n;if(levelClosed(1)===10&&closed(22)){for(n=23;n<=32;n++)if(!closed(n)&&unlocked(n))return n;if(levelClosed(2)===10&&!closed(33)&&unlocked(33))return 33;return null;}if(levelClosed(1)===10&&!closed(22))return 22;return null;}
 function nextStep(n){var p=prog(n);for(var i=0;i<16;i++)if(!stepDone(p,i))return i;return null;}
-function errors(){var a=[];S.docs.forEach(function(v,k){if(v&&v.kind==='error')a.push(Object.assign({id:k},v));});return a;}
-function dueErrors(){var t=today();return errors().filter(function(e){return e.status==='active'&&e.due&&e.due<=t&&!rvBad(e);}).sort(function(a,b){return a.due<b.due?-1:1;});}
+function errors(){var a=[];S.docs.forEach(function(v,k){if(v&&v.kind==='error'&&v.bad!==1)a.push(Object.assign({id:k},v));});return a;}
+function dueErrors(){var t=today();return errors().filter(function(e){return e.status==='active'&&e.due&&e.due<=t&&rvShow(e);}).sort(function(a,b){return a.due<b.due?-1:1;});}
 
 /* ---------- gravação ---------- */
 var queues=new Map();
@@ -1086,7 +1086,7 @@ function stepBody(n,i,s,D,has){
     }
   }else if(s.kind==='revisao'){
     var pr=prog(n),allE=unitErrs(n),np=nextPending(n),relOk=[3,7,11].every(function(k){return (pr.done||[]).indexOf(k)>=0;});
-    h+='<p class="muted">Reescreva corretamente os erros das conversas desta unidade antes do teste.</p>';
+    h+='<p class="muted">Para cada erro das conversas desta unidade, toque na frase certa antes do teste.</p>'+rvVerNote(n);
     if(!relOk)h+='<div class="warnbox small"><strong>Termine primeiro as conversas das lições 1 a 3.</strong> Os erros delas aparecem aqui.</div>';
     if(np.cur)h+=rvCard(np.cur,allE.length-np.list.length+1,allE.length);
     else if(!allE.length)h+='<div class="card flat"><h3>Sem erros nesta unidade</h3><p class="small muted">'+(relOk?'Nada para rever: este passo fecha sozinho.':'Quando você terminar as conversas, os erros do relatório aparecem aqui.')+'</p></div>';
@@ -1178,15 +1178,78 @@ function rvStyleOnly(w,c){
   var removed=0;Object.keys(cnt).forEach(function(k){removed+=cnt[k];});
   return removed===0&&added.some(function(x){return !RV_FUNC[x];});
 }
+/* Só entra na Revisão o erro que a IA conferiu (ver:1). Ditados não precisam. */
+function rvShow(e){return e.category==='escuta'||(e.ver===1&&!rvBad(e));}
+function rvPendingVerify(){return errors().filter(function(e){return e.category!=='escuta'&&e.ver!==1&&e.status==='active'&&!e.example&&(e.vtry||0)<2;});}
+var RVVER='You check error cards for a Brazilian student learning English (level B1 to B2). Each item has "wrong" (what the student wrote) and "right" (the proposed correction). Judge every item on its own, as an isolated phrase.\n'+
+ '- valid=false if "wrong" is already correct, natural English (this includes short answers and fragments that people really say, such as "Yeah, I won."), if the only difference is style, a wording preference, punctuation or capital letters, if "wrong" is not English or is a note or placeholder, or if "right" changes the meaning or adds new ideas.\n'+
+ '- valid=true only if "wrong" really contains a grammar, word-choice or word-order mistake that an English teacher would mark.\n'+
+ '- "right" must be fully correct, natural English with the same meaning as "wrong", fixing ONLY the mistake (never delete a needed word such as the auxiliary do/does in a question). If the proposed "right" is wrong, write a corrected "right". If you cannot fix it, valid=false.\n'+
+ '- "why": one short sentence in Brazilian Portuguese stating the rule (for example: "Com he, she e it, o verbo no presente leva -s.").\n'+
+ 'Be strict: when in doubt, valid=false.\nReply with ONLY JSON, no other text: {"items":[{"i":0,"valid":true,"right":"...","why":"..."}]}\nItems:\n';
+async function rvVerify(){
+  var V=S.rvVer;if(V.busy||V.err||!S.sample)return;
+  var list=rvPendingVerify();if(!list.length)return;
+  /* filtro rápido, sem IA */
+  var rest=[];
+  list.forEach(function(e){
+    if(rvBad(e)||rvBrokenQ(e.written,e.correct)){var x=Object.assign({},S.docs.get(e.id),{bad:1,status:'done',due:null});S.docs.set(e.id,x);persist(e.id,x);}
+    else rest.push(e);
+  });
+  if(!rest.length){V.n++;render();return;}
+  var batch=rest.slice(0,12);
+  V.busy=true;render();
+  try{
+    var items=batch.map(function(e,i){return {i:i,wrong:e.written,right:e.correct};});
+    var r=await S.sample([{role:'user',content:RVVER+JSON.stringify(items)}],{cache:false,modelTier:'quick'});
+    var t=String(r.text||''),a=t.indexOf('{'),b=t.lastIndexOf('}'),o=null;
+    try{o=JSON.parse(t.slice(a,b+1));}catch(x){o=null;}
+    if(!o||!Array.isArray(o.items))throw {code:'format'};
+    var by={};o.items.forEach(function(it){if(it&&typeof it.i==='number')by[it.i]=it;});
+    batch.forEach(function(e,i){
+      var it=by[i],old=S.docs.get(e.id),x;
+      var right=it&&String(it.right||'').trim();
+      var ok=it&&it.valid===true&&right&&norm(right)!==norm(e.written)&&!rvStyleOnly(e.written,right)&&!rvBrokenQ(e.written,right)&&!rvNotEnglish(e.written);
+      if(it===undefined){x=Object.assign({},old,{vtry:(old.vtry||0)+1});S.docs.set(e.id,x);persist(e.id,x);return;} /* a IA não respondeu este item: tenta de novo (até 2 vezes) */
+      if(ok)x=Object.assign({},old,{ver:1,correct:right.slice(0,200),why:String(it.why||old.why||'').slice(0,300)});
+      else x=Object.assign({},old,{bad:1,status:'done',due:null});
+      S.docs.set(e.id,x);persist(e.id,x);
+    });
+    V.busy=false;V.n++;render();
+    if(rvPendingVerify().length&&!V.err){setTimeout(rvVerify,300);}
+  }catch(e){V.busy=false;V.err=true;V.msg=chatErr(e&&e.code);render();}
+}
+function rvVerNote(unit){
+  var pend=rvPendingVerify().filter(function(e){return unit==null||e.unit===unit;});
+  if(S.rvVer.busy||(pend.length&&!S.rvVer.err))return '<div class="card flat"><p class="small"><strong>Conferindo as correções com a IA…</strong> Só entram na Revisão as correções que a IA confirmar. '+pend.length+' em conferência.</p></div>';
+  if(pend.length&&S.rvVer.err)return '<div class="warnbox small"><strong>Não consegui conferir '+pend.length+(pend.length===1?' correção':' correções')+' agora.</strong> '+esc(S.rvVer.msg||'')+'<button class="btn" data-act="rvverretry" style="margin-top:6px">Tentar de novo</button></div>';
+  return '';
+}
+function rvOpts(e){
+  var o=[{t:e.written,ok:false},{t:e.correct,ok:true}];
+  if(parseInt(hash(e.id+':'+(e.count||1)),36)%2===1)o.reverse();
+  return o;
+}
+function rvChoiceCard(e,pos,tot){
+  var r=S.rv&&S.rv.id===e.id?S.rv:null,o=rvOpts(e);
+  var h='<section class="card"><div class="row"><span class="chip">'+CAT[e.category]+'</span><span class="small muted grow">'+uname(e.unit)+'</span><span class="small muted num">'+pos+' de '+tot+'</span></div>'+
+    '<p class="small"><strong>O que fazer:</strong> toque na frase que está escrita corretamente em inglês. Só uma delas está certa.</p><div class="list">';
+  o.forEach(function(x,k){
+    var cl='opt';if(r){if(x.ok)cl+=' right';else if(r.k===k)cl+=' wrong';}
+    h+='<button class="'+cl+'" data-act="rvpick" data-k="'+k+'"'+(r?' disabled':'')+' style="font-size:18px">'+esc(x.t)+'</button>';
+  });
+  h+='</div>';
+  if(r){
+    h+=r.res?'<div class="okbox"><strong>Certo.</strong></div>':'<div class="warnbox"><strong>Não foi essa.</strong> A frase certa está marcada em verde.</div>';
+    h+='<div class="okbox"><p class="small muted">Por que:</p><p class="small">'+esc(e.why||'')+'</p><p style="margin-top:6px"><strong>'+esc(e.correct)+'</strong></p>'+
+      '<button class="btn" data-act="sayfull" data-say="'+esc(e.correct)+'" style="margin-top:8px">'+ic(I.vol,18)+' Ouvir</button></div>'+
+      '<button class="btn primary" data-act="rvnext">Próximo</button><button class="btn ghost" data-act="rvbad">Esta correção está errada</button>';
+  }
+  return h+'</section>';
+}
 function rvCard(e,pos,tot){
   var r=S.rv&&S.rv.id===e.id?S.rv:null;
-  if(e.category!=='escuta'&&!rvGuessable(e.written,e.correct)){
-    return '<section class="card"><div class="row"><span class="chip">'+CAT[e.category]+'</span><span class="small muted grow">'+uname(e.unit)+'</span><span class="small muted num">'+pos+' de '+tot+'</span></div>'+
-      '<p class="small"><strong>Para estudar:</strong> esta correção não dá para adivinhar, então leia com calma e depois diga se entendeu.</p>'+
-      '<p class="small muted" style="margin-top:10px">Você escreveu na conversa:</p><p style="font-size:19px;margin-top:2px"><span class="wrongtxt">'+esc(e.written)+'</span></p>'+
-      '<div class="okbox" style="margin-top:10px"><p class="small muted">Forma correta:</p><p><strong>'+esc(e.correct)+'</strong></p>'+(e.why?'<p class="small" style="margin-top:4px">'+esc(e.why)+'</p>':'')+'</div>'+
-      '<div class="row" style="flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="rvstudyok">Entendi</button><button class="btn ghost" data-act="rvstudyagain">Rever amanhã</button></div><button class="btn ghost" data-act="rvbad" style="margin-top:6px">Esta correção está errada</button></section>';
-  }
+  if(e.category!=='escuta')return rvChoiceCard(e,pos,tot);
   var h='<section class="card"><div class="row"><span class="chip">'+CAT[e.category]+'</span><span class="small muted grow">'+uname(e.unit)+'</span><span class="small muted num">'+pos+' de '+tot+'</span></div>'+
     (e.category==='escuta'?'<p class="small"><strong>O que fazer:</strong> ouça a frase e escreva em inglês o que você ouviu. Use "Devagar" se precisar.</p><div class="row" style="flex-wrap:wrap"><button class="btn primary" data-act="sayfull" data-say="'+esc(e.correct)+'">'+ic(I.vol,18)+' Ouvir</button><button class="btn" data-act="sayslow" data-say="'+esc(e.correct)+'">'+ic(I.vol,18)+' Devagar</button></div>':'<p class="small"><strong>O que fazer:</strong> '+(String(e.written||'').trim().split(/\s+/).length<=4?'escreva em inglês a forma correta deste trecho. Pode ser só essa parte, não precisa de frase completa.':'reescreva em inglês esta frase, corrigindo o erro.')+'</p><p class="small muted" style="margin-top:10px">Você escreveu na conversa:</p><p style="font-size:19px;margin-top:2px"><span class="wrongtxt">'+esc(e.written)+'</span></p>'+(e.point?'<p class="small muted">Assunto do erro: '+esc(e.point)+'</p>':''));
   if(!r){
@@ -1207,7 +1270,7 @@ function nextPending(n){
 }
 function review(){
   if(S.vc&&S.vc.from==='rev')return vcScreen();
-  var h='<header><div class="eyebrow">Revisão</div><h1>Erros para rever</h1><p class="muted small" style="margin-top:6px">Aqui você refaz, escrevendo em inglês, os erros que apareceram nas suas conversas com o professor. Cada erro volta depois de 1, 3 e 7 dias, e sai da lista depois de 3 acertos seguidos.</p></header>';
+  var h='<header><div class="eyebrow">Revisão</div><h1>Erros para rever</h1><p class="muted small" style="margin-top:6px">Aqui você treina os erros que apareceram nas suas conversas: em cada cartão há duas frases e você toca na que está certa. Cada erro volta depois de 1, 3 e 7 dias, e sai da lista depois de 3 acertos seguidos.</p></header>';
   var due=dueErrors(),all=errors();
   if(due.length){
     var e=due.filter(function(x){return S.rv&&S.rv.id===x.id;})[0]||due[0];
@@ -1216,7 +1279,7 @@ function review(){
     var up=all.filter(function(x){return x.status==='active'&&x.due;}).sort(function(a,b){return a.due<b.due?-1:1;})[0];
     h+='<section class="card"><h3>Nenhuma revisão vencida hoje</h3><p class="small muted">'+(up?'A próxima vence '+dueLabel(up.due)+'.':all.length?'Todos os erros já saíram da lista.':'Quando você terminar uma conversa, os erros do relatório aparecem aqui.')+'</p></section>';
   }
-  return h+cleanupTools(all)+vcReviewCard();
+  return h+rvVerNote(null)+cleanupTools(all)+vcReviewCard();
 }
 function cleanupTools(all){
   if(!all.some(function(x){return x.example;}))return '';
@@ -2140,6 +2203,7 @@ function ditScreen(){
   return h+'</section>';
 }
 function render(){
+  if(S.loaded&&S.sample&&!S.rvVer.busy&&!S.rvVer.err&&!S.rvVer.sched&&rvPendingVerify().length){S.rvVer.sched=true;setTimeout(function(){S.rvVer.sched=false;rvVerify();},400);}
   var ae=document.activeElement;
   if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')&&app.contains(ae)){S.pending=true;return;}
   S.pending=false;
@@ -3566,6 +3630,8 @@ function act(a,t){
    case 'rvskip':{var c2=S.rvCur();if(!c2)break;S.rv={id:c2.id,val:'',res:0,skip:true};render();break;}
    case 'rvstudyok':case 'rvstudyagain':{var c3=S.rvCur();if(c3)applyReview(c3.id,a==='rvstudyok');break;}
    case 'rvself':if(S.rv){S.rv.res=1;render();}break;
+   case 'rvpick':{var c5=S.rvCur();if(!c5)break;var k5=Number(t.dataset.k),o5=rvOpts(c5);if(!o5[k5])break;S.rv={id:c5.id,k:k5,res:o5[k5].ok?1:0};render();break;}
+   case 'rvverretry':S.rvVer.err=false;S.rvVer.msg='';render();rvVerify();break;
    case 'rvbad':{var c4=S.rvCur();if(c4){var x4=Object.assign({},S.docs.get(c4.id),{bad:1,status:'done',due:null});S.rv=null;S.drafts.rv='';bump();save(c4.id,x4);flash('Tirei esta correção da lista.');}break;}
    case 'rvnext':if(S.rv)applyReview(S.rv.id,!!S.rv.res);break;
   }
