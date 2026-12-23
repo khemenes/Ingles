@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="202612231330">
+<meta name="build" content="202612231400">
 <script>(function(){try{var m=document.querySelector('meta[name=build]'),cur=m&&m.content,hid=0;if(!cur)return;function chk(){fetch(location.pathname+'?b='+Date.now(),{cache:'no-store',headers:{Range:'bytes=0-2047'}}).then(function(r){return r.text();}).then(function(t){var x=/<meta name="build" content="([^"]+)"/.exec(t);if(!x)return fetch(location.pathname+'?b='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();});return t;}).then(function(t){var x=/<meta name="build" content="([^"]+)"/.exec(t);if(x&&x[1]!==cur){var k='ic_reload_'+x[1];try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);}catch(e){}location.replace(location.pathname+'?v='+x[1]);}}).catch(function(){});}window.addEventListener('load',chk);document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();}else if(hid&&Date.now()-hid>1800000){hid=0;chk();}});}catch(e){}})();</script>
 <title>Speak with me</title>
 <meta name="theme-color" content="#0A6B5C">
@@ -660,6 +660,13 @@ function remove(id){S.docs.delete(id);render();return persist(id,null);}
 
 /* ---------- telas ---------- */
 function segBar(n){var p=prog(n),h='<div class="seg" aria-hidden="true">';for(var i=0;i<16;i++)h+='<i class="'+(stepDone(p,i)?'on':'')+'"></i>';return h+'</div>';}
+function bkNote(){
+  var has=false;S.docs.forEach(function(v,k){if(/^p\d/.test(k))has=true;});if(!has)return '';
+  var last=0;try{last=Number(localStorage.getItem('ic_lastexp')||0);}catch(e){}
+  var days=last?Math.floor((Date.now()-last)/864e5):null;
+  if(days!==null&&days<30)return '';
+  return '<div class="warnbox small"><strong>'+(last?'Faz '+days+' dias que você não faz backup.':'Você ainda não fez backup do progresso.')+'</strong>Se o navegador limpar os dados do site, o progresso se perde. Em Ajustes, toque em Exportar progresso e guarde o arquivo.</div>';
+}
 function statusLine(){
   if(S.status==='loading')return 'Carregando o seu progresso…';
   if(S.status==='local')return 'Não foi possível salvar neste navegador: o progresso desta visita pode se perder.';
@@ -697,7 +704,7 @@ function home(){
   h+='<section class="card flat"><div class="eyebrow">Como funciona</div><p class="small">As unidades (B1, B1+ e B2) têm aula, exercícios corrigidos na hora, teste escrito e conversa com o professor IA, com relatório e erros que vão para a Revisão. Entre os níveis há um teste de passagem.</p>'+
     '<button class="switch'+(settings().unlockAll?' on':'')+'" data-act="unlockall" role="switch" aria-checked="'+(settings().unlockAll?'true':'false')+'"><span class="box"></span><span class="small">Abrir todas as unidades (só para testar)</span></button></section>';
   h+=icCard();
-  h+='<p class="small muted">'+statusLine()+'</p>';
+  h+=bkNote()+'<p class="small muted">'+statusLine()+'</p>';
   return h;
 }
 function icCard(){
@@ -3619,7 +3626,7 @@ function act(a,t){
      IC.saveCfg(o);if(k)k.value='';flash('Ajustes salvos.');S.pending=false;render();break;}
    case 'icinstall':{IC.install().then(function(ok){flash(ok?'App instalado.':'Instalação cancelada.');render();});break;}
    case 'ictest':{flash('Testando…');IC.testConnection().then(function(r){flash(r.msg);});break;}
-   case 'icexp':{try{var bl=new Blob([IC.exportData()],{type:'application/json'}),u=URL.createObjectURL(bl),a2=document.createElement('a');a2.href=u;a2.download='ingles-claudio-progresso-'+today()+'.json';document.body.appendChild(a2);a2.click();document.body.removeChild(a2);setTimeout(function(){URL.revokeObjectURL(u);},2000);flash('Backup baixado.');}catch(e){flash('Não foi possível gerar o backup.');}break;}
+   case 'icexp':{try{var bl=new Blob([IC.exportData()],{type:'application/json'}),u=URL.createObjectURL(bl),a2=document.createElement('a');a2.href=u;a2.download='ingles-claudio-progresso-'+today()+'.json';document.body.appendChild(a2);a2.click();document.body.removeChild(a2);setTimeout(function(){URL.revokeObjectURL(u);},2000);try{localStorage.setItem('ic_lastexp',String(Date.now()));}catch(e){}flash('Backup baixado.');render();}catch(e){flash('Não foi possível gerar o backup.');}break;}
    case 'icimp':{var f=document.getElementById('icFile');if(f)f.click();break;}
    case 'lisback':S.lis=null;try{window.speechSynthesis.cancel();}catch(e){}render();break;
    case 'pron':{var pr1=prFor(t);if(pr1)pr1.hidden=!pr1.hidden;break;}
