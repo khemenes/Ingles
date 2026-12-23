@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="202612231230">
+<meta name="build" content="202612231330">
 <script>(function(){try{var m=document.querySelector('meta[name=build]'),cur=m&&m.content,hid=0;if(!cur)return;function chk(){fetch(location.pathname+'?b='+Date.now(),{cache:'no-store',headers:{Range:'bytes=0-2047'}}).then(function(r){return r.text();}).then(function(t){var x=/<meta name="build" content="([^"]+)"/.exec(t);if(!x)return fetch(location.pathname+'?b='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();});return t;}).then(function(t){var x=/<meta name="build" content="([^"]+)"/.exec(t);if(x&&x[1]!==cur){var k='ic_reload_'+x[1];try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);}catch(e){}location.replace(location.pathname+'?v='+x[1]);}}).catch(function(){});}window.addEventListener('load',chk);document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();}else if(hid&&Date.now()-hid>1800000){hid=0;chk();}});}catch(e){}})();</script>
 <title>Speak with me</title>
 <meta name="theme-color" content="#0A6B5C">
@@ -279,10 +279,10 @@ details.card>summary{cursor:pointer;display:flex;gap:8px;align-items:center;just
       return {url:'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+(stream?':streamGenerateContent?alt=sse':':generateContent'),headers:{'Content-Type':'application/json','x-goog-api-key':c.key},body:body};
     }
     /* uma tentativa: espera no máximo FIRST_BYTE ms pelo início da resposta */
-    async function post(m,think){
+    async function post(m,think,ms){
       var rq=build(m,think);
       var ac=new AbortController(),timedOut=false;
-      var tm=setTimeout(function(){timedOut=true;ac.abort();},FIRST_BYTE);
+      var tm=setTimeout(function(){timedOut=true;ac.abort();},ms||FIRST_BYTE);
       var onAbort=function(){ac.abort();};
       if(sig){if(sig.aborted)ac.abort();else sig.addEventListener('abort',onAbort);}
       try{return await fetch(rq.url,{method:'POST',headers:rq.headers,body:JSON.stringify(rq.body),signal:ac.signal});}
@@ -292,13 +292,13 @@ details.card>summary{cursor:pointer;display:flex;gap:8px;align-items:center;just
         throw err('network',String(e&&e.message||e));
       }finally{clearTimeout(tm);if(sig)sig.removeEventListener('abort',onAbort);}
     }
-    async function attempt(m){
+    async function attempt(m,ms){
       var think=groq?/gpt-oss|qwen3/i.test(m):/^gemini-3/i.test(m);
-      var r=await post(m,think);
+      var r=await post(m,think,ms);
       /* se o modelo não aceitar o ajuste de raciocínio, tenta de novo sem ele */
       if(!r.ok&&r.status===400&&think){
         var tx=await r.text();
-        if(/think|reason/i.test(tx))r=await post(m,false);
+        if(/think|reason/i.test(tx))r=await post(m,false,ms);
         else return {ok:false,status:400,text:async function(){return tx;}};
       }
       return r;
@@ -311,13 +311,15 @@ details.card>summary{cursor:pointer;display:flex;gap:8px;align-items:center;just
       for(var at=0;at<tries&&!resp;at++){
         if(mi+at>0)await sleep(WAIT);
         try{
-          var r=await attempt(models[mi]);
+          var r=await attempt(models[mi],(mi+at===0)?FIRST_BYTE:Math.min(FIRST_BYTE,15000));
           if(r.ok){resp=r;break;}
           var tx='';try{tx=await r.text();}catch(e){}
           var he=httpErr(r.status,tx);
-          if(he.code!=='busy')throw he;
+          he.http=true;
+          /* modelo aposentado (404) ou serviço fora do ar: tenta o modelo reserva */
+          if(he.code!=='busy'&&he.code!=='bad_model')throw he;
           lastErr=he;
-        }catch(e){if(e&&e.code==='busy'){lastErr=e;continue;}throw e;}
+        }catch(e){if(e&&(e.code==='busy'||e.code==='bad_model'||(e.code==='network'&&!e.http))){lastErr=e;continue;}throw e;}
       }
     }
     if(!resp)throw lastErr||err('busy');
@@ -330,7 +332,9 @@ details.card>summary{cursor:pointer;display:flex;gap:8px;align-items:center;just
       if(stream){
         var rd=resp.body.getReader(),dec=new TextDecoder(),buf='';
         for(;;){
-          var r2=await rd.read();if(r2.done)break;
+          var stT,r2=await Promise.race([rd.read(),new Promise(function(res){stT=setTimeout(function(){res({stall:true});},25000);})]);clearTimeout(stT);
+          if(r2.stall){try{rd.cancel();}catch(e){}if(text.trim())break;throw err('busy','a resposta travou');}
+          if(r2.done)break;
           buf+=dec.decode(r2.value,{stream:true});
           var parts=buf.split(/\r?\n\r?\n/);buf=parts.pop();
           parts.forEach(function(ev){
@@ -587,6 +591,9 @@ var CAT={gramatica:'Gramática',vocabulario:'Vocabulário',estrutura:'Estrutura'
 function stepInfo(i){var L=Math.floor(i/4),p=i%4;var s=(L===3?STEPS4:STEPS)[p];return {L:L,p:p,name:s[0],kind:s[1]};}
 
 var S={rvVer:{busy:false,err:false,n:0},uid:null,db:null,base:null,docs:new Map(),loaded:false,status:'loading',view:{tab:'home',unit:null,step:null},reveal:false,exAns:null,pending:false,units:{},drafts:{},testRes:null,sample:null,sampleReady:false,chat:null,rv:null,rvSeen:[],confirmReset:null,lastSay:null,dit:null,fr:null,lis:null,vid:null,ex:null,vc:null,gx:null,ue:null,la:null,ask:null,pfk:null};
+try{var _dr=JSON.parse(localStorage.getItem('ic_drafts')||'null');if(_dr&&_dr.d&&Date.now()-_dr.t<864e5)S.drafts=_dr.d;}catch(e){}
+var _drj='';
+function saveDrafts(){try{var d={};Object.keys(S.drafts).forEach(function(k){if(typeof S.drafts[k]==='string'&&S.drafts[k]!=='')d[k]=S.drafts[k];});var j=JSON.stringify(d);if(j===_drj)return;_drj=j;if(Object.keys(d).length)localStorage.setItem('ic_drafts',JSON.stringify({t:Date.now(),d:d}));else localStorage.removeItem('ic_drafts');}catch(e){}}
 var app=document.getElementById('app'),toastEl=document.getElementById('toast'),toastT=null;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -832,8 +839,10 @@ function gradeQ(q,v){
     return q.ans.every(function(alts,i){var x=norm(v[i]);return !!x&&alts.some(function(a){return norm(a)===x;});});
   }
   if(q.type==='fix'){var y=norm(v[0]);return !!y&&q.acc.some(function(a){return norm(a)===y;});}
-  if(q.type==='react'){var z=norm(v[0]);return !!z&&q.acc.some(function(a){return z.indexOf(norm(a))>=0;});}
-  if(q.type==='open')return norm(v[0]).length>0;
+  if(q.type==='react'){var z=norm(v[0]);if(!z)return false;if(q.min&&z.split(' ').length<q.min)return false;
+    if(q.need)return q.need.every(function(g){return g.some(function(a){return z.indexOf(norm(a))>=0;});});
+    return q.acc.some(function(a){return z.indexOf(norm(a))>=0;});}
+  if(q.type==='open'){var o=norm(v[0]);if(!/[a-z]/.test(o))return false;if(q.min&&o.split(' ').length<q.min)return false;if(q.starts&&o.indexOf(norm(q.starts))!==0)return false;return true;}
   return false;
 }
 function showAns(q){
@@ -1069,7 +1078,7 @@ function scoreCard(s,p,d){
 function stepBody(n,i,s,D,has){
   var u=UNITS[n-1],h='',L=s.L,les=has?D.lessons[L]:null;
   var wait='<p class="muted">Carregando…</p>';
-  var none='<div class="card flat"><span class="tag">Não consegui carregar a aula</span><p class="small">O arquivo desta unidade não abriu. Se você abriu o <strong>index.html</strong> direto do computador (duplo clique), o navegador bloqueia isso: use o endereço do GitHub Pages ou um servidor local. Se já está no GitHub Pages, confira se a pasta <strong>units</strong> foi enviada junto e atualize a página.</p></div>';
+  var none='<div class="card flat"><span class="tag">Não consegui carregar a aula</span><p class="small">O arquivo desta unidade não abriu. Se você abriu o <strong>index.html</strong> direto do computador (duplo clique), o navegador bloqueia isso: use o endereço do GitHub Pages ou um servidor local. Se já está no GitHub Pages, confira se a pasta <strong>units</strong> foi enviada junto e atualize a página.</p><button class="btn primary" data-act="unitretry" data-n="'+n+'">Tentar de novo</button></div>';
   if(s.kind==='aula'){
     if(D==='loading')h+=wait;
     else if(!has)h+=none;
@@ -2216,6 +2225,7 @@ function ditScreen(){
   return h+'</section>';
 }
 function render(){
+  saveDrafts();
   if(S.loaded&&S.sample&&!S.rvVer.busy&&!S.rvVer.err&&!S.rvVer.sched&&rvPendingVerify().length){S.rvVer.sched=true;setTimeout(function(){S.rvVer.sched=false;rvVerify();},400);}
   var ae=document.activeElement;
   if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')&&app.contains(ae)){S.pending=true;return;}
@@ -3527,6 +3537,7 @@ function act(a,t){
    case 'tab':if(t.dataset.tab==='practice'&&v.tab==='practice'&&!v.chat){if(S.ask&&S.ask.busy&&S.ask.ctl)S.ask.ctl.abort();rpHalt();S.rp=null;S.dit=null;S.lis=null;S.vid=null;S.ex=null;S.vc=null;S.gx=null;S.ue=null;S.la=null;S.ask=null;try{window.speechSynthesis.cancel();}catch(e){}}go({tab:t.dataset.tab,unit:null,step:null});break;
    case 'unit':go({tab:'trail',unit:+t.dataset.n,step:null});break;
    case 'locked':{var ln=+t.dataset.n;if(!b2ok(ln)){flash('Esta unidade ainda está sendo escrita.');break;}flash(ln===33?'Feche as 10 unidades do B2 para abrir a prova final.':ln===23?'Passe no teste de passagem do B1+ para abrir esta unidade.':ln===21?'Feche as 10 unidades do B1 para abrir o teste de passagem.':ln===22?'Feche as 10 unidades do B1+ para abrir o teste de passagem.':ln===11?'Passe no teste de passagem do B1 para abrir esta unidade.':'Feche a unidade '+dn(ln-1)+' para abrir esta.');break;}
+   case 'unitretry':{var un=Number(t.dataset.n);if(un){S.units[un]=undefined;render();}break;}
    case 'back':go(v.step!=null?{tab:'trail',unit:v.unit,step:null}:{tab:'trail',unit:null,step:null});break;
    case 'step':go({tab:'trail',unit:v.unit,step:+t.dataset.i});break;
    case 'toggle':{var p=Object.assign({},prog(v.unit)),d=(p.done||[]).slice(),k=d.indexOf(v.step);if(k>=0)d.splice(k,1);else d.push(v.step);p.done=d;p.kind='progress';p.n=v.unit;save(pid(v.unit),p);break;}
@@ -3653,7 +3664,7 @@ function act(a,t){
 }
 document.addEventListener('click',function(ev){var t=ev.target.closest('[data-act]');if(!t)return;var ae=document.activeElement;if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')&&ae!==t&&t.dataset.act!=='chatsend')ae.blur();act(t.dataset.act,t);});
 document.addEventListener('mousedown',function(ev){var t=ev.target.closest&&ev.target.closest('[data-act=chatsend]');if(t)ev.preventDefault();});
-document.addEventListener('input',function(ev){var k=ev.target&&ev.target.dataset&&ev.target.dataset.draft;if(k)S.drafts[k]=ev.target.value;if(ev.target&&ev.target.id==='wrin'){var c=document.getElementById('wrcount');if(c)c.textContent=wcount(ev.target.value)+' palavras';}});
+document.addEventListener('input',function(ev){var k=ev.target&&ev.target.dataset&&ev.target.dataset.draft;if(k){S.drafts[k]=ev.target.value;clearTimeout(window._dt);window._dt=setTimeout(saveDrafts,500);}if(ev.target&&ev.target.id==='wrin'){var c=document.getElementById('wrcount');if(c)c.textContent=wcount(ev.target.value)+' palavras';}});
 document.addEventListener('focusout',function(){setTimeout(function(){if(S.pending)render();},0);});
 document.addEventListener('change',function(ev){
   var t=ev.target;
