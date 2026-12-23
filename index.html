@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="202612231100">
+<meta name="build" content="202612231230">
 <script>(function(){try{var m=document.querySelector('meta[name=build]'),cur=m&&m.content,hid=0;if(!cur)return;function chk(){fetch(location.pathname+'?b='+Date.now(),{cache:'no-store',headers:{Range:'bytes=0-2047'}}).then(function(r){return r.text();}).then(function(t){var x=/<meta name="build" content="([^"]+)"/.exec(t);if(!x)return fetch(location.pathname+'?b='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();});return t;}).then(function(t){var x=/<meta name="build" content="([^"]+)"/.exec(t);if(x&&x[1]!==cur){var k='ic_reload_'+x[1];try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);}catch(e){}location.replace(location.pathname+'?v='+x[1]);}}).catch(function(){});}window.addEventListener('load',chk);document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();}else if(hid&&Date.now()-hid>1800000){hid=0;chk();}});}catch(e){}})();</script>
 <title>Speak with me</title>
 <meta name="theme-color" content="#0A6B5C">
@@ -114,7 +114,7 @@ input[type=text]{font:inherit;color:var(--ink);background:var(--surface);border:
 ul.plain{padding-left:18px}
 .ah{font-size:17px;padding-top:6px}
 .say{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin:-4px 0 -4px 6px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--accent-soft);color:var(--accent);vertical-align:middle;cursor:pointer;flex:none}
-.say{position:relative}.say::after{content:"";position:absolute;inset:-7px}.say:active{transform:scale(.94)}
+.say{position:relative}.say::after{content:"";position:absolute;inset:-7px -3px}.say:active{transform:scale(.94)}
 .wk{justify-content:space-between;gap:4px}.wd{display:flex;flex-direction:column;align-items:center;gap:4px}.wd .dot{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;color:var(--accent-ink)}.wd.on .dot{background:var(--accent);border-color:var(--accent)}.wd.today .dot{border-color:var(--accent)}
 .dmiss{background:var(--warn-soft);color:var(--warn);border-radius:4px;padding:0 3px}
 .pw{border-bottom:1px dotted var(--accent);cursor:pointer}
@@ -124,7 +124,7 @@ ul.plain{padding-left:18px}
 .ctx{margin:0;padding:8px 10px;border-left:3px solid var(--accent);background:var(--surface2);border-radius:0 8px 8px 0;font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
 .sit{background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin-bottom:10px}.sit p{margin:4px 0 0;line-height:1.5}
 .trrow{margin-top:6px}.trbtn{min-height:32px;padding:4px 10px;font-size:12.5px}.trn-msg{margin:6px 0 0;padding-top:6px;border-top:1px dashed var(--border,#ccc);color:var(--muted)}
-.trd summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32px;display:flex;align-items:center}
+.trd summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center}
 .trd p{margin:4px 0 0;color:var(--muted)}
 .trl{margin:6px 0 0;padding-left:18px;color:var(--ink)}
 .pr{display:block;margin-top:2px;font-size:13.5px;font-weight:600;color:var(--accent);letter-spacing:.2px}
@@ -191,7 +191,7 @@ details.card>summary{cursor:pointer;display:flex;gap:8px;align-items:center;just
   function lsGet(k){try{return window.localStorage.getItem(k);}catch(e){return null;}}
   function lsSet(k,v){try{window.localStorage.setItem(k,v);return true;}catch(e){return false;}}
   var mem={};
-  function keepBad(k,raw){try{if(raw&&!window.localStorage.getItem(k+'_bak'))window.localStorage.setItem(k+'_bak',raw);window.IC_BAD=(window.IC_BAD||[]).concat([k]);}catch(e){}}
+  function keepBad(k,raw){try{if(raw){var b=k+'_bak';if(window.localStorage.getItem(b))b=k+'_bak2';window.localStorage.setItem(b,raw);}window.IC_BAD=(window.IC_BAD||[]).concat([k]);}catch(e){}}
   function readCfg(){var raw=lsGet(CFG_KEY);try{return JSON.parse(raw||'{}')||{};}catch(e){keepBad(CFG_KEY,raw);return {};}}
   var OLD_DEFAULTS=['gemini-3.8-flash'],OLD_QUICK=['gemini-3.5-flash-lite'],FALLBACK='gemini-3.6-flash';
   var GROQ_MODEL='openai/gpt-oss-120b',GROQ_FALLBACK='openai/gpt-oss-20b',OLD_GROQ=['llama-3.3-70b-versatile','llama-3.1-8b-instant'];
@@ -209,7 +209,7 @@ details.card>summary{cursor:pointer;display:flex;gap:8px;align-items:center;just
     ['key','model','quick'].forEach(function(k){if(typeof o[k]==='string')c[g?('groq'+k.charAt(0).toUpperCase()+k.slice(1)):k]=o[k];});
     lsSet(CFG_KEY,JSON.stringify(c));
   }
-  function readDb(){var raw=lsGet(DB_KEY);try{var o=JSON.parse(raw||'{}');return (o&&typeof o==='object'&&!Array.isArray(o))?o:{};}catch(e){keepBad(DB_KEY,raw);return {};}}
+  function readDb(){var raw=lsGet(DB_KEY);try{var o=JSON.parse(raw||'{}');if(o&&typeof o==='object'&&!Array.isArray(o))return o;keepBad(DB_KEY,raw);return {};}catch(e){keepBad(DB_KEY,raw);return {};}}
   var listeners=[];
   function snapshot(){var d=readDb();return {docs:Object.keys(d).map(function(id){return {id:id,data:function(){return JSON.parse(JSON.stringify(d[id]));}};})};}
   function notify(){var s=snapshot();listeners.forEach(function(f){try{f(s);}catch(e){}});}
@@ -3677,7 +3677,7 @@ document.addEventListener('keydown',function(ev){
 
 /* ---------- início ---------- */
 render();
-setTimeout(function(){if(window.IC_BAD&&window.IC_BAD.length)flash('Dados salvos estavam danificados. Guardei uma cópia de segurança no aparelho.');},1500);
+setTimeout(function(){if(window.IC_BAD&&window.IC_BAD.length)flash('Dados salvos estavam danificados. Guardei uma cópia de segurança no aparelho; peça ajuda para restaurar antes de continuar.');},1500);
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 (async function(){
   try{S.sample=await window.claude.use('sample');}catch(e){S.sample=null;}
